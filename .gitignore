@@ -50,7 +50,9 @@ logs/
 Thumbs.db
 
 # Excluded project assets & internal notes
-docs/
+docs/*
+!docs/assets/
+!docs/assets/**
 prompts/
 unzipped_files/
 CLAUDE.md

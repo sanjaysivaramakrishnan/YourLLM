@@ -4,6 +4,16 @@
 
 YourLLM is a single Docker image that turns any NVIDIA GPU machine (cloud instance, homelab server, or local workstation) into a secure, OpenAI-compatible inference server tailored specifically for AI coding agents such as **Cline**, **Roo Code**, and **Continue**.
 
+[![Docker Pulls](https://img.shields.io/docker/pulls/sanjaydocker832/yourllm)](https://hub.docker.com/r/sanjaydocker832/yourllm)
+[![Docker Image Size](https://img.shields.io/docker/image-size/sanjaydocker832/yourllm/latest)](https://hub.docker.com/r/sanjaydocker832/yourllm)
+[![Tests](https://img.shields.io/badge/tests-155%20passed-success)](https://github.com/sanjaysivaramakrishnan/YourLLM)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Hardware Verified](https://img.shields.io/badge/hardware%20verified-RTX%203050%206GB%20(51.5%20tok%2Fs)-brightgreen)](docs/assets/bench_benchmark_rtx3050.jpg)
+
+> 🎬 **Watch the Live End-to-End Demo on YouTube:** [**Run Autonomous AI Coding Agents for $0**](https://www.youtube.com/watch?v=TqL6yAdklPU) — See YourLLM boot, pass all 6 diagnostic checks, and power autonomous multi-step coding in Cline on a budget 6GB laptop GPU with **$0.0000 API cost**.
+
+[![Watch the YourLLM Live Demo on YouTube](https://img.youtube.com/vi/TqL6yAdklPU/maxresdefault.jpg)](https://www.youtube.com/watch?v=TqL6yAdklPU)
+
 ---
 
 ## 1. Key Differentiators
@@ -418,14 +428,70 @@ uv run ruff check .
 
 ## 9. Verified Hardware & Coding Agent Results
 
-Tested end-to-end on real consumer GPU hardware (**Windows 11, Docker Desktop WSL2, NVIDIA GeForce RTX 3050 6 GB Laptop GPU, Driver 576.93**):
+Tested and physically verified end-to-end on consumer hardware:
+- **Host Machine:** Windows 11 with WSL2 backend & Docker Desktop
+- **GPU Hardware:** NVIDIA GeForce RTX 3050 6GB Laptop GPU (6.0 GB VRAM, Compute Capability 8.6)
+- **NVIDIA Driver:** 576.93 with CUDA 12.x/13.x support
+- **Model Under Test:** `Qwen/Qwen2.5-3B-Instruct-AWQ` (served as `qwen2.5-3b-awq`, 4-bit AWQ, context length 16,384)
+- **Video Walkthrough:** [Watch the Live Demo on YouTube](https://www.youtube.com/watch?v=TqL6yAdklPU)
 
 | Model | Quantization | Context | Auth, API & Streaming | Cline Live Tool Calling (`write_to_file`) | Notes |
 |---|---|---|---|---|---|
 | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | BF16 | 8,192 | Passed | Limited | Fast code generation & streaming; 1.5B struggles with multi-tool selection in Cline. |
-| `Qwen/Qwen2.5-3B-Instruct-AWQ` | 4-bit AWQ | 16,384 | Passed | **Passed** | Fits cleanly in 6 GB VRAM; executes real file creation & edits in Cline (most consistent with `.clinerules` and `temperature=0`). |
+| `Qwen/Qwen2.5-3B-Instruct-AWQ` | 4-bit AWQ | 16,384 | Passed | **Passed (Verified)** | Fits cleanly in 6 GB VRAM; executes real file creation & edits in Cline (most consistent with `.clinerules` and `temperature=0`). |
 
-### Key Integration Engineering Finding
+---
+
+### 9.1 Streaming Throughput & Latency Benchmark (`yourllm-cli bench`)
+
+Benchmarked across 3 streaming runs against local loopback `http://127.0.0.1:8000`:
+
+![Streaming Benchmark Results on RTX 3050](docs/assets/bench_benchmark_rtx3050.jpg)
+
+| Metric | Average | Min | Max |
+|---|---|---|---|
+| **Time To First Token (TTFT)** | **101.5 ms** | **45.6 ms** | 212.8 ms |
+| **Throughput (Tokens/sec)** | **51.5 tok/s** | 43.5 tok/s | **55.6 tok/s** |
+| **End-to-End Latency** | **0.69 s** | 0.63 s | 0.81 s |
+
+*Total Output Tokens: 105 tokens across 3 streaming runs.*
+
+---
+
+### 9.2 Gateway Self-Diagnostics (`yourllm-cli doctor`)
+
+All 6 automated diagnostic checks executed and passed in **678 ms max**:
+
+![Gateway Diagnostics Passing](docs/assets/doctor_diagnostics_pass.jpg)
+
+| Check | Status | Latency | Details |
+|---|---|---|---|
+| **Liveness (`/health/live`)** | `PASS` | 5 ms | HTTP 200 (state: READY) |
+| **Readiness (`/health/ready`)** | `PASS` | 4 ms | Server is READY for inference |
+| **Auth Enforcement** | `PASS` | 4 ms | Unauthenticated `/v1/models` properly rejected (HTTP 401) |
+| **Model Discovery (`/v1/models`)** | `PASS` | 15 ms | Authenticated; active model: `qwen2.5-3b-awq` (1 available) |
+| **Streaming Completion** | `PASS` | 366 ms | TTFT 347 ms, `finish_reason='stop'`, `[DONE]` received |
+| **Tool-Call Compatibility** | `PASS` | 678 ms | Verified (`add_numbers`): id/type present, `finish_reason='tool_calls'`, `[DONE]` ok |
+
+---
+
+### 9.3 Autonomous Coding Agent Execution in Cline
+
+Tested directly inside VS Code with the [Cline extension](https://github.com/cline/cline) configured to YourLLM (`openai-compat:qwen2.5-3b-awq`). Cline formulated a plan, invoked `write_to_file` to create `reverse_string.py`, saved the code, and executed it autonomously—at **$0.0000 API cost**:
+
+![Cline Autonomous Coding Execution](docs/assets/cline_autonomous_coding.jpg)
+
+---
+
+### 9.4 Server Startup & Telemetry Banner
+
+Container boot sequence confirming hardware detection, VRAM capacity, driver version, and secure endpoint bindings:
+
+![Server Telemetry Banner](docs/assets/startup_banner_telemetry.jpg)
+
+---
+
+### 9.5 Key Integration Engineering Finding
 During live integration testing with **Cline**, upstream vLLM v0.7.3 omitted `id` and `type: "function"` on initial streaming tool-call deltas and emitted `finish_reason: "stop"` instead of `"tool_calls"`, causing client SDK stream errors. This was resolved by adding a zero-overhead SSE normalization layer (`src/yourllm/api/normalizer.py`) that preserves byte-for-byte passthrough for standard text streams while normalizing malformed tool-call chunks and guaranteeing a valid terminal finish reason before `[DONE]`.
 
 *(For autonomous multi-file edits across long multi-turn agent sessions without `.clinerules` guidance, 7B–32B models on 16–24 GB GPUs are recommended.)*
